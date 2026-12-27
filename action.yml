@@ -1,0 +1,94 @@
+name: TestScope
+description: Runs only the Maven tests that a change can affect, and says why
+inputs:
+  command:
+    description: >-
+      "run" skips tests that the change can't affect. "shadow" runs every test and reports failures that "run" would
+      have missed. "record" runs every test and remembers what each one uses; do this on the main branch.
+    default: run
+  project:
+    description: Folder that contains the pom.xml
+    default: .
+  maven-args:
+    description: Extra arguments for Maven, separated by spaces. Use the same ones for every command.
+    default: ''
+  forks:
+    description: How many test JVMs "record" runs at once
+    default: '2'
+  comment:
+    description: Whether to post the result on the pull request. Needs the "pull-requests" write permission.
+    default: 'true'
+  server-url:
+    description: Address of a TestScope server that should receive the result
+    default: ''
+  server-token:
+    description: The server's upload token
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Find the TestScope version
+      id: tool
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH/cli"
+        echo "hash=$(find pom.xml src/main -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+    - name: Reuse the TestScope jar
+      id: jar
+      uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}/testscope.jar
+        key: testscope-jar-${{ runner.os }}-${{ steps.tool.outputs.hash }}
+
+    - name: Build the TestScope jar
+      if: steps.jar.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mvn -q -B -f "$GITHUB_ACTION_PATH/cli/pom.xml" package -DskipTests
+        cp "$GITHUB_ACTION_PATH/cli/target/testscope.jar" "$RUNNER_TEMP/testscope.jar"
+
+    - name: Get the newest recording
+      if: inputs.command != 'record'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ inputs.project }}/.testscope/recording.tsv
+        key: testscope-recording-${{ runner.os }}-${{ inputs.project }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: testscope-recording-${{ runner.os }}-${{ inputs.project }}-
+
+    - name: Run the tests
+      shell: bash
+      env:
+        COMMAND: ${{ inputs.command }}
+        PROJECT: ${{ inputs.project }}
+        MAVEN_ARGUMENTS: ${{ inputs.maven-args }}
+        FORKS: ${{ inputs.forks }}
+        TESTSCOPE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      run: |
+        read -ra extra <<< "$MAVEN_ARGUMENTS"
+        case "$COMMAND" in
+          run)    args=(run) ;;
+          shadow) args=(run --shadow) ;;
+          record) args=(record --forks "$FORKS") ;;
+          *)      echo "::error::Unknown command: $COMMAND"; exit 2 ;;
+        esac
+        java -jar "$RUNNER_TEMP/testscope.jar" "${args[@]}" -C "$PROJECT" -- "${extra[@]}"
+
+    - name: Keep the recording for later runs
+      if: inputs.command == 'record'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ inputs.project }}/.testscope/recording.tsv
+        key: testscope-recording-${{ runner.os }}-${{ inputs.project }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Report the result
+      if: always() && inputs.command != 'record'
+      shell: bash
+      env:
+        REPORT: ${{ inputs.project }}/.testscope/report
+        PULL_REQUEST: ${{ inputs.comment == 'true' && github.event.pull_request.number || '' }}
+        GH_TOKEN: ${{ github.token }}
+        SERVER_URL: ${{ inputs.server-url }}
+        SERVER_TOKEN: ${{ inputs.server-token }}
+      run: bash "$GITHUB_ACTION_PATH/.github/report.sh"

@@ -1,0 +1,27 @@
+# Copy .env.example to .env and set both values first. Then: docker compose up --build
+services:
+  server:
+    build: .
+    ports: ['8080:8080']
+    environment:
+      TESTSCOPE_DB_URL: jdbc:postgresql://db:5432/testscope
+      TESTSCOPE_DB_USER: testscope
+      TESTSCOPE_DB_PASSWORD: ${TESTSCOPE_DB_PASSWORD:?Set TESTSCOPE_DB_PASSWORD in .env}
+      TESTSCOPE_TOKEN: ${TESTSCOPE_TOKEN:?Set TESTSCOPE_TOKEN in .env}
+    depends_on:
+      db: { condition: service_healthy }
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: testscope
+      POSTGRES_DB: testscope
+      POSTGRES_PASSWORD: ${TESTSCOPE_DB_PASSWORD:?Set TESTSCOPE_DB_PASSWORD in .env}
+    volumes: ['data:/var/lib/postgresql/data']
+    healthcheck:
+      test: pg_isready -U testscope
+      interval: 3s
+      retries: 20
+
+volumes:
+  data:
