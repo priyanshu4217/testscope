@@ -43,8 +43,10 @@ public final class Main {
 
     private int run(String[] args) throws IOException, InterruptedException {
         parse(args);
-        root = root.toAbsolutePath().normalize();
-        if (!Files.exists(root.resolve("pom.xml"))) throw new UserError("No pom.xml in " + root + ".\n\n" + USAGE);
+        if (!Files.exists(root.resolve("pom.xml"))) {
+            throw new UserError("No pom.xml in " + root.toAbsolutePath().normalize() + ".\n\n" + USAGE);
+        }
+        root = root.toRealPath(); // Maven reports real paths, so links and Windows short names must be resolved
         Files.createDirectories(root.resolve(".testscope"));
         Files.writeString(root.resolve(".testscope/.gitignore"), "*\n");
 

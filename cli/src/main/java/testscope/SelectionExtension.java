@@ -38,9 +38,10 @@ public class SelectionExtension implements MojoExecutionListener {
         MojoExecution execution = event.getExecution();
         if (!execution.getArtifactId().equals("maven-surefire-plugin") || !execution.getGoal().equals("test")) return;
         Path root = Path.of(System.getenv(ROOT));
-        String module = Snapshot.slashes(root.relativize(event.getProject().getBasedir().toPath()));
         RunLog log = new RunLog();
+        String module = event.getProject().getArtifactId();
         try {
+            module = Snapshot.slashes(root.relativize(folder(event.getProject())));
             select(root, module, event.getSession(), event.getProject(), event.getMojo(), log);
         } catch (Exception e) {
             log = new RunLog();
@@ -61,9 +62,9 @@ public class SelectionExtension implements MojoExecutionListener {
             return;
         }
         // A module's tests can only use the module itself and those it depends on. Others may not be compiled yet.
-        Set<Path> modules = new TreeSet<>(Set.of(project.getBasedir().toPath()));
+        Set<Path> modules = new TreeSet<>(Set.of(folder(project)));
         for (MavenProject upstream : session.getProjectDependencyGraph().getUpstreamProjects(project, true)) {
-            modules.add(upstream.getBasedir().toPath());
+            modules.add(folder(upstream));
         }
         if (files == null) files = Snapshot.files(root);
         Snapshot now = Snapshot.take(root, files, modules);
@@ -88,6 +89,10 @@ public class SelectionExtension implements MojoExecutionListener {
         }
 
         if (!skip.isEmpty() && !Boolean.parseBoolean(System.getenv(SHADOW))) exclude(surefire, skip);
+    }
+
+    private static Path folder(MavenProject project) throws IOException {
+        return project.getBasedir().toPath().toRealPath();
     }
 
     /** Adds to the project's own excludes. Surefire's classes aren't visible from here, so this uses reflection. */

@@ -141,6 +141,18 @@ class SampleProjectIT {
     }
 
     @Test
+    void worksThroughALinkToTheProject() throws Exception {
+        Path link = temp.resolve("link");
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            run(temp, Map.of(), List.of("cmd", "/c", "mklink", "/J", link.toString(), shop.toString()));
+        } else {
+            Files.createSymbolicLink(link, shop);
+        }
+        String out = run(link, Map.of(), testscopeCommand("run"));
+        assertTrue(out.contains("Ran 0 of 15 test classes and skipped 15."), out);
+    }
+
+    @Test
     void shadowModeReportsAFailureItWouldHaveMissed() throws Exception {
         String out = run(shop, Map.of("SHOP_REGION", "moon"), testscopeCommand("run", "--shadow"));
         assertTrue(out.contains("Shadow mode: ran all 15 test classes. TestScope would have run 0."), out);
