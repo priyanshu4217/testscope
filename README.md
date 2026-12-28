@@ -15,6 +15,21 @@ skips the tests whose classes haven't changed. When it isn't sure, it runs the t
 - **Every decision has a reason,** such as "uses `PaymentService` via `CheckoutService`, which changed".
 - **It measures its own mistakes.** Shadow mode runs everything and reports each failure that TestScope would have missed.
 
+**[See the demo dashboard](https://priyanshu4217.github.io/testscope/)**, with real runs on Apache Commons Lang.
+
+## Does it work?
+
+Measured on Apache Commons Lang, which has 341 test classes and takes about 5 minutes to test:
+
+| | |
+|---|---|
+| Failures missed, in 25 real bugs from the project's history | **0** of 36 |
+| Time for commits that affect up to 71 test classes | 1 min 3 s to 1 min 34 s |
+| Time for a commit that affects nearly every test | 5 min 9 s, slightly slower than a full run |
+| Commits that need at most 67 of the 341 test classes | 72 of the last 90 |
+
+[How this was measured](docs/benchmarks.md)
+
 ## Use it on your computer
 
 You need Java 17 or newer and Maven. Build the tool once:
